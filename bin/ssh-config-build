@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# shellcheck shell=bash
+set -euo pipefail
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOT_DIR=$(dirname -- "$SCRIPT_DIR")
+# shellcheck source=../lib/compose.sh
+. "$ROOT_DIR/lib/compose.sh"
+
+usage() {
+  cat <<'USAGE'
+usage: ssh-config-build [options]
+
+  -c, --config PATH   fragment file (default: config/hosts.yml)
+  -o, --output PATH   write rendered config to PATH
+  -n, --dry-run       print the rendered config
+      --check         validate the fragment file only
+  -h, --help          show this message
+USAGE
+}
+
+main() {
+  local config="$ROOT_DIR/config/hosts.yml"
+  local output=''
+  local dry=0
+  local check=0
+
+  while [ $# -gt 0 ]; do
+    case $1 in
+      -c|--config) config=${2:?missing path}; shift 2 ;;
+      -o|--output) output=${2:?missing path}; shift 2 ;;
+      -n|--dry-run) dry=1; shift ;;
+      --check) check=1; shift ;;
+      -h|--help) usage; return 0 ;;
+      *) printf 'unknown option: %s\n' "$1" >&2; usage >&2; return 2 ;;
+    esac
+  done
+
+  if [ ! -f "$config" ]; then
+    printf 'config not found: %s\n' "$config" >&2
+    return 2
+  fi
+
+  local rendered
+  rendered=$(build_config "$config")
+
+  if [ "$check" = 1 ]; then
+    if [ -z "$rendered" ]; then
+      printf 'no fragments in %s\n' "$config" >&2
+      return 3
+    fi
+    printf 'ok: %s\n' "$config"
+    return 0
+  fi
+
+  if [ "$dry" = 1 ] || [ -z "$output" ]; then
+    printf '%s\n' "$rendered"
+    return 0
+  fi
+
+  printf '%s\n' "$rendered" > "$output"
+  printf 'wrote %s\n' "$output"
+}
+
+main "$@"
